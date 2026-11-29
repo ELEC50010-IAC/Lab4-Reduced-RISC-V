@@ -9,135 +9,337 @@ module top #(
     output  logic [DATA_WIDTH-1:0] a0   
 );
 
-// Program Counter and Instruction
-logic [31:0] PC;
-logic [31:0] instr;
+// Fetch Stage Wires
+logic [31:0] PCF, PCPlus4F, InstrF;
+logic PredTakenF;
+logic [31:0] PredTargetF;
 
-// Control Signals
-logic [1:0] PCSrc;
-logic RegWrite;
-logic BranchTaken;
-logic ALUSrc;
-logic [2:0] ImmSrc;
-logic [3:0] ALUControl;
+// Hazard/Redirect (tied off until A's unit lands)
+logic StallF, StallD, FlushD;
+logic MispredictE;
+logic [31:0] RedirectPCE;
+logic StallE, FlushE;
+logic [1:0] ForwardAE, ForwardBE;
+logic StallM, FlushW;
+logic MemBusyM;
+assign PredTakenF = 1'b0;
+assign PredTargetF = 32'b0;
+assign StallF = 1'b0;
+assign StallD = 1'b0;
+assign FlushD = 1'b0;
+assign MispredictE = 1'b0;
+assign RedirectPCE = 32'b0;
+assign StallE = 1'b0;
+assign FlushE = 1'b0;
+assign ForwardAE = 2'b0;
+assign ForwardBE = 2'b0;
+assign StallM = 1'b0;
+assign FlushW = 1'b0;
+assign MemBusyM = 1'b0;
 
-// Datapath
-logic [31:0]  ImmExt;
-logic ALUSrcA;
-logic [31:0] RD1, RD2, SrcB, ALUResult, ReadData, Result, PCPlus4, SrcA;
 
-logic [1:0] ResultSrc;
-logic       MemWrite;
+// Decode Stage Wires
 
-// Instruction Fields
-logic [4:0] rs1, rs2, rd;
-assign rs1 = instr[19:15];
-assign rs2 = instr[24:20];
-assign rd = instr[11:7];
+// outputs of if_id
+logic [31:0] InstrD, PCD, PCPlus4D;
+logic PredTakenD;
+logic [31:0] PredTargetD;
 
-// Unused Wires
-/* verilator lint_off UNUSED */
-logic [31:0] PCTarget_unused;
-logic Zero_unused;
-/* verilator lint_on UNUSED */
+// instruction fields
+logic [4:0] Rs1D, Rs2D, RdD;
+logic [2:0] funct3D;
+assign Rs1D = InstrD[19:15];
+assign Rs2D = InstrD[24:20];
+assign RdD = InstrD[11:7];
+assign funct3D = InstrD[14:12];
 
+// register file and sign extend outputs
+logic [31:0] RD1D, RD2D, ImmExtD;
+
+// control unit outputs
+logic RegWriteD, MemWriteD, MemReadD;
+logic [1:0] ResultSrcD;
+logic [3:0] ALUControlD;
+logic ALUSrcD, ALUSrcAD;
+logic [2:0] ImmSrcD;
+logic BranchD, JumpD, JalrD;
+
+// Execute Stage
+
+// outputs of id_ex: control
+logic RegWriteE, MemWriteE, MemReadE;
+logic [1:0] ResultSrcE;
+logic [3:0] ALUControlE;
+logic ALUSrcE, ALUSrcAE;
+logic BranchE, JumpE, JalrE;
+
+// outputs of id_ex: data
+logic [31:0] RD1E, RD2E, ImmExtE, PCE, PCPlus4E;
+logic [4:0] Rs1E, Rs2E, RdE;
+logic [2:0] funct3E;
+logic PredTakenE;
+logic [31:0] PredTargetE;
+
+// forwarding and operand 
+logic [31:0] ForwardedAE;  // forwarded RD1 (before the ALUSrcA mux)
+logic [31:0] WriteDataE;  // forwarded RD2 (store data, branch unit, ALUSrc mux)
+logic [31:0] SrcAE, SrcBE;
+
+// ALU, results and branch logic
+logic [31:0] ALUResultE, ExecResultE;
+logic [31:0] PCTargetE;
+logic BranchTakenE;
+
+// Memory Stage
+logic RegWriteM, MemWriteM, MemReadM;
+logic [31:0] ExecResultM, WriteDataM, ReadDataM;
+logic [4:0] RdM;
+logic [2:0] funct3M;
+
+// Write-Back Stage
+logic RegWriteW, MemReadW;
+logic [31:0] ExecResultW, ReadDataW, ResultW;
+logic [4:0] RdW;
+
+
+// Fetch Stage Instantiation
 pc_top #(.WIDTH(32)) pc_reg(
     .clk(clk),
     .rst(rst),
-    .PCSrc(PCSrc),
-    .ImmExt(ImmExt),
-    .PC(PC),
-    .PCPlus4(PCPlus4),
-    .ALUResult(ALUResult),
-    .PCTarget(PCTarget_unused)
+    .en(~StallF),
+    .Mispredict(MispredictE),
+    .RedirectPC(RedirectPCE),
+    .PredTaken(PredTakenF),
+    .PredTarget(PredTargetF),
+    .PC(PCF),
+    .PCPlus4(PCPlus4F)
 );
 
-instr_mem #() imem(
-    .A(PC),
-    .RD(instr)
+instr_mem imem(
+    .A(PCF),
+    .RD(InstrF)
 );
 
+if_id fd_pipeline_reg(
+    .clk(clk),
+    .rst(rst),
+    .en(~StallD),
+    .clr(FlushD),
+    .InstrF(InstrF),
+    .PCF(PCF),
+    .PCPlus4F(PCPlus4F),
+    .PredTakenF(PredTakenF),
+    .PredTargetF(PredTargetF),
+    .InstrD(InstrD),
+    .PCD(PCD),
+    .PCPlus4D(PCPlus4D),
+    .PredTakenD(PredTakenD),
+    .PredTargetD(PredTargetD)
+);
+
+// Decode Stage Instantiation
 control_unit control(
-    .RegWrite(RegWrite),
-    .ALUControl(ALUControl),
-    .ALUSrc(ALUSrc),
-    .ImmSrc(ImmSrc),
-    .PCSrc(PCSrc),
-    .ALUSrcA(ALUSrcA),
-    .MemWrite(MemWrite),
-    .ResultSrc(ResultSrc),
-    .BranchTaken(BranchTaken),
-    .op(instr[6:0]),
-    .funct3(instr[14:12]),
-    .funct7b5(instr[30])
+    .RegWrite(RegWriteD),
+    .ALUControl(ALUControlD),
+    .ALUSrc(ALUSrcD),
+    .ImmSrc(ImmSrcD),
+    .ALUSrcA(ALUSrcAD),
+    .MemWrite(MemWriteD),
+    .ResultSrc(ResultSrcD),
+    .op(InstrD[6:0]),
+    .funct3(InstrD[14:12]),
+    .funct7b5(InstrD[30]),
+    .MemRead(MemReadD),
+    .Branch(BranchD),
+    .Jump(JumpD),
+    .Jalr(JalrD)
 );
 
 sign_ext signext(
-    .Instr(instr),
-    .ImmSrc(ImmSrc),
-    .ImmExt(ImmExt)
+    .Instr(InstrD),
+    .ImmSrc(ImmSrcD),
+    .ImmExt(ImmExtD)
 );
 
 regfile #(.DATA_WIDTH(32), .ADDR_WIDTH(5)) rf(
-    .A1(rs1),
-    .A2(rs2),
-    .A3(rd),
-    .WD3(Result),
-    .WE3(RegWrite),
+    .A1(Rs1D),
+    .A2(Rs2D),
+    .A3(RdW),
+    .WD3(ResultW),
+    .WE3(RegWriteW),
     .clk(clk),
-    .RD1(RD1),
-    .RD2(RD2),
+    .RD1(RD1D),
+    .RD2(RD2D),
     .a0(a0)
 );
 
-mux #(.DATA_WIDTH(32)) alu_src_mux(
-    .in0(RD2),
-    .in1(ImmExt),
-    .sel(ALUSrc),
-    .out(SrcB)
+id_ex de_pipeline_reg(
+    .clk(clk),
+    .rst(rst),
+    .en(~StallE),
+    .clr(FlushE),
+    .RD1D(RD1D),
+    .RD2D(RD2D),
+    .ImmExtD(ImmExtD),
+    .PCD(PCD),
+    .PCPlus4D(PCPlus4D),
+    .Rs1D(Rs1D),
+    .Rs2D(Rs2D),
+    .RdD(RdD),
+    .funct3D(funct3D),
+    .PredTakenD(PredTakenD),
+    .PredTargetD(PredTargetD),
+    .RegWriteD(RegWriteD),
+    .ResultSrcD(ResultSrcD),
+    .MemWriteD(MemWriteD),
+    .MemReadD(MemReadD),
+    .ALUControlD(ALUControlD),
+    .ALUSrcD(ALUSrcD),
+    .ALUSrcAD(ALUSrcAD),
+    .BranchD(BranchD),
+    .JumpD(JumpD),
+    .JalrD(JalrD),
+    .RD1E(RD1E),
+    .RD2E(RD2E),
+    .ImmExtE(ImmExtE),
+    .PCE(PCE),
+    .PCPlus4E(PCPlus4E),
+    .Rs1E(Rs1E),
+    .Rs2E(Rs2E),
+    .RdE(RdE),
+    .funct3E(funct3E),
+    .PredTakenE(PredTakenE),
+    .PredTargetE(PredTargetE),
+    .RegWriteE(RegWriteE),
+    .ResultSrcE(ResultSrcE),
+    .MemWriteE(MemWriteE),
+    .MemReadE(MemReadE),
+    .ALUControlE(ALUControlE),
+    .ALUSrcE(ALUSrcE),
+    .ALUSrcAE(ALUSrcAE),
+    .BranchE(BranchE),
+    .JumpE(JumpE),
+    .JalrE(JalrE)
 );
 
+
+// Execute Stage Instantiation
+
+mux4 #(.DATA_WIDTH(32)) fwd_a_mux(
+    .in0(RD1E),
+    .in1(ResultW),
+    .in2(ExecResultM),
+    .in3(32'b0),
+    .sel(ForwardAE),
+    .out(ForwardedAE)
+);
+
+mux4 #(.DATA_WIDTH(32)) fwd_b_mux(
+    .in0(RD2E),
+    .in1(ResultW),
+    .in2(ExecResultM),
+    .in3(32'b0),
+    .sel(ForwardBE),
+    .out(WriteDataE)
+);
+
+mux #(.DATA_WIDTH(32)) alu_src_a_mux(
+    .in0(ForwardedAE),
+    .in1(PCE),
+    .sel(ALUSrcAE),
+    .out(SrcAE)
+);
+
+mux #(.DATA_WIDTH(32)) alu_src_b_mux(
+    .in0(WriteDataE),
+    .in1(ImmExtE),
+    .sel(ALUSrcE),
+    .out(SrcBE)
+);
+
+/* verilator lint_off PINCONNECTEMPTY */
 alu #(.DATA_WIDTH(32)) alu_unit(
-    .SrcA(SrcA),
-    .SrcB(SrcB),
-    .ALUControl(ALUControl),
-    .ALUResult(ALUResult),
-    .Zero(Zero_unused)
+    .SrcA(SrcAE),
+    .SrcB(SrcBE),
+    .ALUControl(ALUControlE),
+    .ALUResult(ALUResultE),
+    .Zero()
+);
+/* verilator lint_on PINCONNECTEMPTY */
+
+mux4 #(.DATA_WIDTH(32)) execresult_mux(
+    .in0(ALUResultE),
+    .in1(ALUResultE),
+    .in2(PCPlus4E),
+    .in3(ImmExtE),
+    .sel(ResultSrcE),
+    .out(ExecResultE)
 );
     
-
-
-
 branch_unit branch(
-    .RD1(RD1),
-    .RD2(RD2),
-    .funct3(instr[14:12]),
-    .BranchTaken(BranchTaken)
+    .RD1(ForwardedAE),
+    .RD2(WriteDataE),
+    .funct3(funct3E),
+    .BranchTaken(BranchTakenE)
 );
 
-mux #(.DATA_WIDTH(32)) alu_srca_mux(
-    .in0(RD1),          // normal instructions
-    .in1(PC),          // auipc
-    .sel(ALUSrcA),
-    .out(SrcA)
+ex_mem em_pipeline_reg(
+    .clk(clk),
+    .rst(rst),
+    .en(~StallM),
+    .RegWriteE(RegWriteE),
+    .MemWriteE(MemWriteE),
+    .MemReadE(MemReadE),
+    .ExecResultE(ExecResultE),
+    .WriteDataE(WriteDataE),
+    .RdE(RdE),
+    .funct3E(funct3E),
+    .RegWriteM(RegWriteM),
+    .MemWriteM(MemWriteM),
+    .MemReadM(MemReadM),
+    .ExecResultM(ExecResultM),
+    .WriteDataM(WriteDataM),
+    .RdM(RdM),
+    .funct3M(funct3M)
 );
+
+assign PCTargetE = PCE + ImmExtE;
+
+// Memory Stage Instantiation
 
 data_mem data_mem_unit(
     .clk(clk),
-    .funct3(instr[14:12]),
-    .WE(MemWrite),
-    .RD(ReadData),
-    .A(ALUResult),
-    .WD(RD2)
+    .funct3(funct3M),
+    .WE(MemWriteM),
+    .RD(ReadDataM),
+    .A(ExecResultM),
+    .WD(WriteDataM)
 );
 
-mux4 result_mux(
-    .in0(ALUResult),
-    .in1(ReadData),
-    .in2(PCPlus4),
-    .in3(ImmExt),          // lui
-    .sel(ResultSrc),
-    .out(Result)
+mem_wb mw_pipeline_reg(
+    .clk(clk),
+    .rst(rst),
+    .en(1'b1),
+    .clr(FlushW),
+    .RegWriteM(RegWriteM),
+    .MemReadM(MemReadM),
+    .ExecResultM(ExecResultM),
+    .ReadDataM(ReadDataM),
+    .RdM(RdM),
+    .RegWriteW(RegWriteW),
+    .MemReadW(MemReadW),
+    .ExecResultW(ExecResultW),
+    .ReadDataW(ReadDataW),
+    .RdW(RdW)
+);
+
+// Write-back Stage Instantiation
+
+mux #(.DATA_WIDTH(32)) result_mux(
+    .in0(ExecResultW),
+    .in1(ReadDataW),   
+    .sel(MemReadW),
+    .out(ResultW)
 );
 
 endmodule
