@@ -27,17 +27,6 @@ logic StallM, FlushW;
 logic MemBusyM;
 assign PredTakenF = 1'b0;
 assign PredTargetF = 32'b0;
-assign StallF = 1'b0;
-assign StallD = 1'b0;
-assign FlushD = 1'b0;
-assign MispredictE = 1'b0;
-assign RedirectPCE = 32'b0;
-assign StallE = 1'b0;
-assign FlushE = 1'b0;
-assign ForwardAE = 2'b0;
-assign ForwardBE = 2'b0;
-assign StallM = 1'b0;
-assign FlushW = 1'b0;
 assign MemBusyM = 1'b0;
 
 
@@ -286,6 +275,31 @@ branch_unit branch(
     .BranchTaken(BranchTakenE)
 );
 
+// TEMPORARY: consumed by the branch predictor update ports once it is attached
+/* verilator lint_off UNUSED */
+logic TakenE;
+logic [31:0] TargetE;
+logic UpdateEn;
+/* verilator lint_on UNUSED */
+
+redirect_unit redirect(
+    .BranchE(BranchE),
+    .JumpE(JumpE),
+    .JalrE(JalrE),
+    .BranchTakenE(BranchTakenE),
+    .ALUResultE(ALUResultE),
+    .PCTargetE(PCTargetE),
+    .PCPlus4E(PCPlus4E),
+    .PredTakenE(PredTakenE),
+    .PredTargetE(PredTargetE),
+    .MemBusyM(MemBusyM),
+    .TakenE(TakenE),
+    .TargetE(TargetE),
+    .MispredictE(MispredictE),
+    .RedirectPCE(RedirectPCE),
+    .UpdateEn(UpdateEn)
+);
+
 ex_mem em_pipeline_reg(
     .clk(clk),
     .rst(rst),
@@ -343,6 +357,32 @@ mux #(.DATA_WIDTH(32)) result_mux(
     .in1(ReadDataW),   
     .sel(MemReadW),
     .out(ResultW)
+);
+
+// Hazard Unit Instantiation
+
+hazard_unit hazard(
+    .Rs1D(Rs1D),
+    .Rs2D(Rs2D),
+    .Rs1E(Rs1E),
+    .Rs2E(Rs2E),
+    .RdE(RdE),
+    .MemReadE(MemReadE),
+    .RdM(RdM),
+    .RegWriteM(RegWriteM),
+    .RdW(RdW),
+    .RegWriteW(RegWriteW),
+    .MispredictE(MispredictE),
+    .MemBusyM(MemBusyM),
+    .ForwardAE(ForwardAE),
+    .ForwardBE(ForwardBE),
+    .StallF(StallF),
+    .StallD(StallD),
+    .StallE(StallE),
+    .StallM(StallM),
+    .FlushD(FlushD),
+    .FlushE(FlushE),
+    .FlushW(FlushW)
 );
 
 endmodule
