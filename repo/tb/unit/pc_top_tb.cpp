@@ -1,4 +1,4 @@
-// Check the program counter's reset, clock timing and address calculations
+// Check the program counter's reset, clock timing
 #include "base_testbench.h"
 
 #include <cstdint>
@@ -19,7 +19,6 @@ protected:
         top->PredTarget = 0;
     }
 
-    // Give each test a known PC of zero by asserting and releasing reset
     void SetUp() override
     {
         BaseTestbench::SetUp();
@@ -139,12 +138,12 @@ TEST_F(PcTestbench, Redirect)
     clockCycle();
     EXPECT_EQ(top->PC, 0x12345678u);
 
-    // backward target
+    
     top->RedirectPC = 0x11111111u;
     clockCycle();
     EXPECT_EQ(top->PC, 0x11111111u);
 
-    // forward target
+
     top->RedirectPC = RESET + 16u;
     clockCycle();
     EXPECT_EQ(top->PC, RESET + 16u);
@@ -196,7 +195,7 @@ TEST_F(PcTestbench, HoldsWithoutRisingEdgeIncludingFallingEdge)
 }
 
 // PC + 4 wraps around to 0 at the top of the 32-bit address range
-TEST_F(PcTestbench, ArithmeticWrapsAtThirtyTwoBits)
+TEST_F(PcTestbench, PcPlus4WrapsAtThirtyTwoBits)
 {
     // redirect to the last word address
     top->Mispredict = 1;
