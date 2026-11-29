@@ -2,7 +2,10 @@ module top #(
     parameter DATA_WIDTH = 32
 ) (
     input   logic clk,
+    // rst is async in pc_top but sync in state registers
+    /* verilator lint_off SYNCASYNCNET */    
     input   logic rst,
+    /* verilator lint_on SYNCASYNCNET */ 
     /* verilator lint_off UNUSED */
     input   logic trigger,
     /* verilator lint_on UNUSED */
