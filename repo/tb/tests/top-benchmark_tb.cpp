@@ -6,24 +6,42 @@
 #include <iostream>
 
 #include "cpu_testbench.h"
+#include "Vdut___024root.h" // lets the test read wires inside top
 
-#define CYCLES 1000000
+#define CYCLES 3000000
 
 class BenchmarkTestbench : public CpuTestbench
 {
 protected:
+    int loads = 0;
+    int misses = 0;
+    int stores = 0;
+
     // run the program and return the cycle a0 last changed
     int cyclesToResult()
     {
         int lastChange = 0;
+        int loadsSoFar = 0;
+        int missesSoFar = 0;
+        int storesSoFar = 0;
         uint32_t last = top_->a0;
         for (int i = 1; i <= CYCLES; i++)
         {
             runSimulation(1);
+            // a load finishes when it isn't waiting for a line
+            if (top_->rootp->top__DOT__MemReadM && !top_->rootp->top__DOT__ReadReq)
+                loadsSoFar++;
+            if (top_->rootp->top__DOT__ReadDone) // one line fetched = one miss
+                missesSoFar++;
+            if (top_->rootp->top__DOT__WriteDone) // a store has reached main_mem
+                storesSoFar++;
             if (top_->a0 != last)
             {
                 last = top_->a0;
                 lastChange = i;
+                loads = loadsSoFar;
+                misses = missesSoFar;
+                stores = storesSoFar;
             }
         }
         return lastChange;
@@ -35,7 +53,7 @@ TEST_F(BenchmarkTestbench, AddiBne)
     setupTest("1_addi_bne");
     initSimulation();
     int cycles = cyclesToResult();
-    std::cout << "BENCH 1_addi_bne " << cycles << " cycles" << std::endl;
+    std::cout << "BENCH 1_addi_bne " << cycles << " cycles, " << loads << " loads, " << misses << " misses, " << stores << " stores" << std::endl;
     EXPECT_EQ(top_->a0, 254u);
 }
 
@@ -45,7 +63,7 @@ TEST_F(BenchmarkTestbench, PdfGaussian)
     setData("reference/gaussian.mem");
     initSimulation();
     int cycles = cyclesToResult();
-    std::cout << "BENCH 5_pdf gaussian " << cycles << " cycles" << std::endl;
+    std::cout << "BENCH 5_pdf gaussian " << cycles << " cycles, " << loads << " loads, " << misses << " misses, " << stores << " stores" << std::endl;
     EXPECT_EQ(top_->a0, 15363u);
 }
 
@@ -55,6 +73,6 @@ TEST_F(BenchmarkTestbench, PdfTriangle)
     setData("reference/triangle.mem");
     initSimulation();
     int cycles = cyclesToResult();
-    std::cout << "BENCH 5_pdf triangle " << cycles << " cycles" << std::endl;
+    std::cout << "BENCH 5_pdf triangle " << cycles << " cycles, " << loads << " loads, " << misses << " misses, " << stores << " stores" << std::endl;
     EXPECT_EQ(top_->a0, 39404u);
 }
