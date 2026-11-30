@@ -27,7 +27,6 @@ logic StallM, FlushW;
 logic MemBusyM;
 assign PredTakenF = 1'b0;
 assign PredTargetF = 32'b0;
-assign MemBusyM = 1'b0;
 
 
 // Decode Stage Wires
@@ -324,13 +323,45 @@ assign PCTargetE = PCE + ImmExtE;
 
 // Memory Stage Instantiation
 
-data_mem data_mem_unit(
+// cache <-> main_mem wires
+logic ReadReq, ReadDone, WriteReq, WriteDone;
+logic [31:0] ReadAddr, WriteAddr, WriteData;
+logic [127:0] ReadLine;
+logic [2:0] WriteFunct3;
+
+data_cache cache_unit(
     .clk(clk),
-    .funct3(funct3M),
-    .WE(MemWriteM),
-    .RD(ReadDataM),
+    .rst(rst),
+    .MemRead(MemReadM),
+    .MemWrite(MemWriteM),
     .A(ExecResultM),
-    .WD(WriteDataM)
+    .WD(WriteDataM),
+    .funct3(funct3M),
+    .RD(ReadDataM),
+    .MemBusy(MemBusyM),
+    .ReadReq(ReadReq),
+    .ReadAddr(ReadAddr),
+    .ReadDone(ReadDone),
+    .ReadLine(ReadLine),
+    .WriteReq(WriteReq),
+    .WriteAddr(WriteAddr),
+    .WriteData(WriteData),
+    .WriteFunct3(WriteFunct3),
+    .WriteDone(WriteDone)
+);
+
+main_mem main_mem_unit(
+    .clk(clk),
+    .rst(rst),
+    .ReadReq(ReadReq),
+    .ReadAddr(ReadAddr),
+    .ReadDone(ReadDone),
+    .ReadLine(ReadLine),
+    .WriteReq(WriteReq),
+    .WriteAddr(WriteAddr),
+    .WriteData(WriteData),
+    .WriteFunct3(WriteFunct3),
+    .WriteDone(WriteDone)
 );
 
 mem_wb mw_pipeline_reg(
