@@ -2,8 +2,6 @@
  *  Verifies the data cache against the cases in data_cache_cases.md
  */
 
-#include <map>
-
 #include "testbench.h"
 
 unsigned int ticks = 0;
@@ -16,7 +14,7 @@ class DataCacheTestbench : public Testbench
 {
 protected:
     // pretend main_mem
-    std::map<uint32_t, uint32_t> mem;
+    uint32_t mem[0x20000] = {}; // every data address, all 0 to start
     int latency = 0;
     int wait = -1; // -1 when no request is being handled
     int busy = 0; // cycles the last load or store waited
